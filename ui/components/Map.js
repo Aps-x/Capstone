@@ -220,8 +220,11 @@ export default class Map extends HTMLElement {
                 return;
             }
 
+            // Filter point features first so utility connections can be checked against them.
+            const visiblePointIds = this.#collectVisiblePointIds(layers);
+
             // Add or update the valid layers
-            this.#upsertMapLayers(layers);
+            this.#upsertMapLayers(layers, visiblePointIds);
         } 
         catch (error) {
             console.error('Encountered an error when syncing spatial layers:', error);
@@ -262,14 +265,14 @@ export default class Map extends HTMLElement {
      * Iterates through database layers to either update existing map sources or create new ones.
      * @param {Array} databaseLayers The current layers fetched from IndexedDB.
      */
-    #upsertMapLayers(databaseLayers) {
+    #upsertMapLayers(databaseLayers, visiblePointIds) {
         for (const layer of databaseLayers) {
             if (layer.data == null) {
                 console.warn(`Skipping layer ${layer.id}: No geojson found in database object`);
                 continue;
             }
 
-            this.#renderOrUpdateSingleLayer(layer.id, layer.data);
+            this.#renderOrUpdateSingleLayer(layer.id, layer.data, visiblePointIds);
         }
     }
 
@@ -303,6 +306,20 @@ export default class Map extends HTMLElement {
     #filterGeojsonFeaturesByUserSettings(geojsonData) {
         if (!this.#mapSettings) return geojsonData;
 
+        return {
+            ...geojsonData,
+            features: geojsonData.features.filter(feature => this.#shouldKeepFeatureByUserSettings(feature))
+        };
+    }
+
+    /**
+     * Determines whether a feature passes the property filters in MapSettings.
+     * @param {Object} feature A GeoJSON feature.
+     * @returns {boolean}
+     */
+    #shouldKeepFeatureByUserSettings(feature) {
+        if (!this.#mapSettings) return true;
+
         const {
             vMax, vMin, pMax, pMin, qMax, qMin,
             minRange, maxRange,
@@ -310,67 +327,112 @@ export default class Map extends HTMLElement {
             showCoal, showGas, showHydro, showWind, showSolar
         } = this.#mapSettings;
 
-        const filteredFeatures = geojsonData.features.filter(feature => {
-            const props = feature.properties;
-            if (!props) return true;
+        const props = feature.properties;
+        if (!props) return true;
 
-            // Voltage Filter
-            const v = props['V (kV)'];
-            if (v !== undefined && (Number(v) < vMin || Number(v) > vMax)) return false;
+        // Voltage Filter
+        const v = props['V (kV)'];
+        if (v !== undefined && (Number(v) < vMin || Number(v) > vMax)) return false;
 
-            // Active Power Filter 
-            const p = props['P (MW)'];
-            if (p !== undefined && (Number(p) < pMin || Number(p) > pMax)) return false;
+        // Active Power Filter 
+        const p = props['P (MW)'];
+        if (p !== undefined && (Number(p) < pMin || Number(p) > pMax)) return false;
 
-            // Reactive Power Filter
-            const q = props['Q (Mvar)'];
-            if (q !== undefined && (Number(q) < qMin || Number(q) > qMax)) return false;
+        // Reactive Power Filter
+        const q = props['Q (Mvar)'];
+        if (q !== undefined && (Number(q) < qMin || Number(q) > qMax)) return false;
 
-            // Bus Range Filter
-            const firstKey = Object.keys(props)[0];
-            const busNum = firstKey !== undefined ? props[firstKey] : undefined;
+        // Bus Range Filter
+        const firstKey = Object.keys(props)[0];
+        const busNum = firstKey !== undefined ? props[firstKey] : undefined;
 
-            if (busNum !== undefined) {
-                if (minRange !== undefined && Number(busNum) < minRange) return false;
-                if (maxRange !== undefined && Number(busNum) > maxRange) return false;
+        if (busNum !== undefined) {
+            if (minRange !== undefined && Number(busNum) < minRange) return false;
+            if (maxRange !== undefined && Number(busNum) > maxRange) return false;
+        }
+
+        // Bus Type Filter
+        const typeStr = String(props['Type'] ?? '').toLowerCase();
+        
+        if (typeStr) {
+            const isGen = typeStr.includes('generation');
+            const isTrans = typeStr.includes('transmission');
+            const isDist = typeStr.includes('distribution');
+
+            if (isGen && !showGeneration) return false;
+            if (isTrans && !showTransmission) return false;
+            if (isDist && !showDistribution) return false;
+        }
+
+        // Generation Source Filter
+        const sourceStr = String(props['Generation Source'] ?? '').toLowerCase();
+
+        if (sourceStr) {
+            const isCoal = sourceStr.includes('coal');
+            const isGas = sourceStr.includes('gas');
+            const isHydro = sourceStr.includes('water'); // The dataset uses 'water' instead of 'hydro'
+            const isWind = sourceStr.includes('wind');
+            const isSolar = sourceStr.includes('solar');
+
+            if (isCoal && !showCoal) return false;
+            if (isGas && !showGas) return false;
+            if (isHydro && !showHydro) return false;
+            if (isWind && !showWind) return false;
+            if (isSolar && !showSolar) return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Collects the identifiers of point features that pass the active property filters.
+     * Feature IDs use the first property, matching the existing data-generation convention.
+     * @param {Array} databaseLayers The current spatial layers from IndexedDB.
+     * @returns {Set<string>}
+     */
+    #collectVisiblePointIds(databaseLayers) {
+        const visiblePointIds = new Set();
+
+        for (const layer of databaseLayers) {
+            const features = layer.data?.features;
+            if (!features) continue;
+
+            for (const feature of features) {
+                const geometryType = feature.geometry?.type;
+                if (geometryType !== 'Point' && geometryType !== 'MultiPoint') continue;
+                if (!this.#shouldKeepFeatureByUserSettings(feature)) continue;
+
+                const firstKey = Object.keys(feature.properties ?? {})[0];
+                const pointId = firstKey === undefined ? undefined : feature.properties[firstKey];
+                if (pointId !== undefined && pointId !== null) {
+                    visiblePointIds.add(String(pointId));
+                }
             }
+        }
 
-            // Bus Type Filter
-            const typeStr = String(props['Type'] ?? '').toLowerCase();
-            
-            if (typeStr) {
-                const isGen = typeStr.includes('generation');
-                const isTrans = typeStr.includes('transmission');
-                const isDist = typeStr.includes('distribution');
+        return visiblePointIds;
+    }
 
-                if (isGen && !showGeneration) return false;
-                if (isTrans && !showTransmission) return false;
-                if (isDist && !showDistribution) return false;
-            }
-
-            // Generation Source Filter
-            const sourceStr = String(props['Generation Source'] ?? '').toLowerCase();
-
-            if (sourceStr) {
-                const isCoal = sourceStr.includes('coal');
-                const isGas = sourceStr.includes('gas');
-                const isHydro = sourceStr.includes('water'); // The dataset uses 'water' instead of 'hydro'
-                const isWind = sourceStr.includes('wind');
-                const isSolar = sourceStr.includes('solar');
-
-                if (isCoal && !showCoal) return false;
-                if (isGas && !showGas) return false;
-                if (isHydro && !showHydro) return false;
-                if (isWind && !showWind) return false;
-                if (isSolar && !showSolar) return false;
-            }
-
-            return true;
-        });
-
+    /**
+     * Removes utility connections whose source or target point does not pass the active filters.
+     * @param {Object} geojsonData Original GeoJSON FeatureCollection.
+     * @param {Set<string>} visiblePointIds IDs of point features that pass the active filters.
+     * @returns {Object} Filtered GeoJSON FeatureCollection.
+     */
+    #filterUtilityConnectionsByVisiblePoints(geojsonData, visiblePointIds) {
         return {
             ...geojsonData,
-            features: filteredFeatures
+            features: geojsonData.features.filter(feature => {
+                if (feature.properties?.Type !== 'UtilityConnection') return true;
+
+                const sourceId = feature.properties.SourceUtilityNode;
+                const targetId = feature.properties.TargetAssignedNode;
+
+                return sourceId != null
+                    && targetId != null
+                    && visiblePointIds.has(String(sourceId))
+                    && visiblePointIds.has(String(targetId));
+            })
         };
     }
 
@@ -379,7 +441,7 @@ export default class Map extends HTMLElement {
      * @param {string|number} layerKey The unique ID of the layer.
      * @param {Object} layerGeojson The GeoJSON data for the layer.
      */
-    #renderOrUpdateSingleLayer(layerKey, layerGeojson) {
+    #renderOrUpdateSingleLayer(layerKey, layerGeojson, visiblePointIds) {
         if (!layerGeojson || !layerGeojson.features || layerGeojson.features.length === 0) {
             return;
         }
@@ -406,7 +468,8 @@ export default class Map extends HTMLElement {
         }
 
         // 2. Filter down the features array via MapSettings
-        const filteredGeojson = this.#filterGeojsonFeaturesByUserSettings(layerGeojson);
+        const filteredBySettings = this.#filterGeojsonFeaturesByUserSettings(layerGeojson);
+        const filteredGeojson = this.#filterUtilityConnectionsByVisiblePoints(filteredBySettings, visiblePointIds);
         const existingSource = this.#webmap.getSource(sourceId);
 
         if (existingSource) {
