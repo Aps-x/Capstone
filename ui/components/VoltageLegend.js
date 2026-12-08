@@ -33,12 +33,16 @@ class VoltageLegend extends HTMLElement {
                     <span class="voltage-legend__label">220 kV</span>
                 </li>
                 <li class="voltage-legend__item">
-                    <span class="voltage-legend__color-line" style="background-color: ${VOLTAGE_COLORS.KV_110};"></span>
-                    <span class="voltage-legend__label">110 kV</span>
+                    <span class="voltage-legend__color-line" style="background-color: ${VOLTAGE_COLORS.KV_110_132};"></span>
+                    <span class="voltage-legend__label">110 kV / 132 kV</span>
                 </li>
                 <li class="voltage-legend__item">
-                    <span class="voltage-legend__color-line" style="background-color: ${VOLTAGE_COLORS.LOW_VOLTAGE};"></span>
-                    <span class="voltage-legend__label">Low Voltage</span>
+                    <span class="voltage-legend__color-line" style="background-color: ${VOLTAGE_COLORS.KV_66};"></span>
+                    <span class="voltage-legend__label">&le; 66 kV </span>
+                </li>
+                <li class="voltage-legend__item">
+                    <span class="voltage-legend__color-line" style="background-color: gray"></span>
+                    <span class="voltage-legend__label">No Data</span>
                 </li>
             </ul>
         `;

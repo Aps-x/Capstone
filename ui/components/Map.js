@@ -586,13 +586,14 @@ export default class Map extends HTMLElement {
                     'line-color': [
                         'case',
                         ['==', ['get', 'Type'], 'UtilityConnection'], 'DarkOrchid',
-                        ['has', 'Voltage (kV) (L-N)'],
+                        ['has', 'Voltage (kV) (L-L)'],
                         [
                             // If TRUE, evaluate the step expression
+                            // Reminder: These are RANGES
                             'step',
-                            ['get', 'Voltage (kV) (L-N)'],
-                            VOLTAGE_COLORS.LOW_VOLTAGE,
-                            110, VOLTAGE_COLORS.KV_110,
+                            ['get', 'Voltage (kV) (L-L)'],
+                            VOLTAGE_COLORS.KV_66,
+                            110, VOLTAGE_COLORS.KV_110_132,
                             220, VOLTAGE_COLORS.KV_220,
                             275, VOLTAGE_COLORS.KV_275,
                             330, VOLTAGE_COLORS.KV_330,
@@ -604,10 +605,10 @@ export default class Map extends HTMLElement {
                     ],
                     'line-width': [
                         'case',
-                        ['has', 'Voltage (kV) (L-N)'],
+                        ['has', 'Voltage (kV) (L-L)'],
                             [
                                 'step',
-                                ['get', 'Voltage (kV) (L-N)'],
+                                ['get', 'Voltage (kV) (L-L)'],
                                 3,      
                                 110, 4,
                                 220, 5,
