@@ -29,6 +29,33 @@ class DataAnalyzer extends HTMLElement {
         button.addEventListener('click', (event) => this.#generateAndSaveKMeansClusters(event));
     }
 
+    /**
+     * Converts geographic [longitude, latitude] in degrees to 3D Cartesian [x, y, z]
+     * coordinates on a unit sphere so Euclidean K-Means respects spherical geometry.
+     */
+    #toCartesian(lon, lat) {
+        const latRad = lat * (Math.PI / 180);
+        const lonRad = lon * (Math.PI / 180);
+
+        const x = Math.cos(latRad) * Math.cos(lonRad);
+        const y = Math.cos(latRad) * Math.sin(lonRad);
+        const z = Math.sin(latRad);
+
+        return [x, y, z];
+    }
+
+    /**
+     * Converts a 3D Cartesian [x, y, z] centroid back to geographic [longitude, latitude]
+     * in degrees, automatically projecting it back onto the surface of the sphere.
+     */
+    #toGeographic(x, y, z) {
+        const lon = Math.atan2(y, x) * (180 / Math.PI);
+        const hyp = Math.hypot(x, y);
+        const lat = Math.atan2(z, hyp) * (180 / Math.PI);
+
+        return [lon, lat];
+    }
+
     async #generateAndSaveKMeansClusters() {
         try {
             eventBus.emit(EVENTS.SYSTEM_MESSAGE_GENERATED, "Running K-Means clustering algorithm...");
@@ -72,6 +99,9 @@ class DataAnalyzer extends HTMLElement {
                 return;
             }
 
+            // Convert [lon, lat] coordinates to 3D Euclidean space (unit sphere)
+            const cartesianCoordinates = coordinates.map(([lon, lat]) => this.#toCartesian(lon, lat));
+
             //
             // Run the K-Means clustering algorithm
             //
@@ -86,7 +116,10 @@ class DataAnalyzer extends HTMLElement {
             const averagePointsPerUtilityNode = 21;
             // k = number of groups to create. Also number of utility control centers to create.
             const k = Math.ceil(coordinates.length / averagePointsPerUtilityNode);
-            const kmeansResult = kmeans(coordinates, k);
+            const kmeansResult = kmeans(cartesianCoordinates, k);
+
+            // Convert 3D centroids back to geographic [lon, lat] coordinates
+            const geographicCentroids = kmeansResult.centroids.map(([x, y, z]) => this.#toGeographic(x, y, z));
 
             const sourceFeatureIdsByCluster = [];
             const coordinatesByCluster = []; // Track coordinates for line generation
@@ -104,7 +137,7 @@ class DataAnalyzer extends HTMLElement {
             // Format the centroids as a new GeoJSON FeatureCollection
             const utilityNodesGeoJSON = {
                 type: "FeatureCollection",
-                features: kmeansResult.centroids.map((centroid, index) => ({
+                features: geographicCentroids.map((centroid, index) => ({
                     type: "Feature",
                     properties: {
                         "Name": `0${index + 1}`,
@@ -126,7 +159,7 @@ class DataAnalyzer extends HTMLElement {
                 features: []
             };
 
-            kmeansResult.centroids.forEach((centroid, index) => {
+            geographicCentroids.forEach((centroid, index) => {
                 const utilityNodeName = `0${index + 1}`;
                 
                 coordinatesByCluster[index].forEach((targetCoord, ptIndex) => {
