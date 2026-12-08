@@ -46,10 +46,10 @@ class App extends HTMLElement {
 
     async #loadInitialData() {
         try {
-            const linesResponse = await fetch('./data/lines.geojson');
+            const linesResponse = await fetch('./data/lines_v2.geojson');
             const linesData = await linesResponse.json();
 
-            const pointsResponse = await fetch('./data/points.geojson');
+            const pointsResponse = await fetch('./data/points_v2.geojson');
             const pointsData = await pointsResponse.json();
 
             await database.put(OBJECT_STORES.SPATIAL_LAYERS, {
