@@ -53,12 +53,12 @@ class App extends HTMLElement {
             const pointsData = await pointsResponse.json();
 
             await database.put(OBJECT_STORES.SPATIAL_LAYERS, {
-                fileName: 'lines.geojson',
+                fileName: 'lines_v2.geojson',
                 data: linesData
             });
 
             await database.put(OBJECT_STORES.SPATIAL_LAYERS, {
-                fileName: 'points.geojson',
+                fileName: 'points_v2.geojson',
                 data: pointsData
             });
         } 
