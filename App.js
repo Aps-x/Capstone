@@ -49,7 +49,7 @@ class App extends HTMLElement {
             const linesResponse = await fetch('./data/lines_v2.geojson');
             const linesData = await linesResponse.json();
 
-            const pointsResponse = await fetch('./data/points_v2.geojson');
+            const pointsResponse = await fetch('./data/points_v3.geojson');
             const pointsData = await pointsResponse.json();
 
             await database.put(OBJECT_STORES.SPATIAL_LAYERS, {
@@ -58,7 +58,7 @@ class App extends HTMLElement {
             });
 
             await database.put(OBJECT_STORES.SPATIAL_LAYERS, {
-                fileName: 'points_v2.geojson',
+                fileName: 'points_v3.geojson',
                 data: pointsData
             });
         } 
