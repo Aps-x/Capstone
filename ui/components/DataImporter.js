@@ -12,6 +12,13 @@ import { EVENTS } from "../../core/Events.js";
 class DataImporter extends HTMLElement {
     /** @type {HTMLInputElement} */ #fileInput;
     /** @type {HTMLButtonElement} */ #browseButton; 
+    /** @type {HTMLOutputElement} */ #output;
+    #defaultDatasetStatus;
+
+    constructor() {
+        super();
+        eventBus.on(EVENTS.DEFAULT_DATASET_STATUS_CHANGED, (event) => this.#handleDefaultDatasetStatus(event));
+    }
 
     connectedCallback() {
         this.classList.add('data-importer');
@@ -23,15 +30,36 @@ class DataImporter extends HTMLElement {
         this.innerHTML = /*html*/`
             <input class="data-importer__file-input" type="file" multiple accept=".geojson">
             <button-x data-type="secondary" type="button">Import Data</button-x>
+            <output class="data-importer__output" role="status" aria-live="polite">
+                Checking for the default dataset...
+            </output>
         `;
     }
 
     async #initialize() {
         this.#fileInput = this.querySelector('input');
         this.#browseButton = this.querySelector('button'); 
+        this.#output = this.querySelector('output');
 
+        this.#renderDefaultDatasetStatus();
         this.#fileInput.addEventListener('change', (event) => this.#handleFileSelection(event));
         this.#browseButton.addEventListener('click', (event) => this.#handleBrowseButtonClick(event));
+    }
+
+    #handleDefaultDatasetStatus(event) {
+        this.#defaultDatasetStatus = event.detail;
+        this.#renderDefaultDatasetStatus();
+    }
+
+    #renderDefaultDatasetStatus() {
+        if (!this.#output || !this.#defaultDatasetStatus) {
+            return;
+        }
+
+        const { state, message } = this.#defaultDatasetStatus;
+
+        this.#output.textContent = message;
+        this.#output.dataset.state = state;
     }
 
     /**
@@ -96,6 +124,10 @@ class DataImporter extends HTMLElement {
         styles.replaceSync(/*css*/`
             .data-importer__file-input {
                 display: none;
+            }
+            .data-importer__output {
+                display: block;
+                margin-top: 12px;
             }
         `);
         document.adoptedStyleSheets.push(styles);

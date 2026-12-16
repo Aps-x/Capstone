@@ -13,4 +13,5 @@ export const EVENTS = Object.freeze({
     MARKER_PANEL_CLOSED: 'marker-panel-closed',
     SYSTEM_MESSAGE_GENERATED: 'system-message-generated',
     DATABASE_MUTATION: 'database-mutation',
+    DEFAULT_DATASET_STATUS_CHANGED: 'default-dataset-status-changed',
 });

@@ -5,7 +5,7 @@ import "./ui/components/MarkerPanel.js";
 import "./ui/components/Toaster.js";
 import { database } from './core/Database.js';
 import { DATABASE_SCHEMA } from "./core/DatabaseSchema.js";
-import { OBJECT_STORES } from "./core/ObjectStores.js";
+import { loadDefaultData } from "./core/DefaultDataLoader.js";
 //------------------------------------------------------------------------------------
 /**
  * Application entry point.
@@ -13,6 +13,9 @@ import { OBJECT_STORES } from "./core/ObjectStores.js";
  */
 //------------------------------------------------------------------------------------
 class App extends HTMLElement {
+    constructor() {
+        super();
+    }
 
     async connectedCallback() {
         this.classList.add('app');
@@ -20,15 +23,8 @@ class App extends HTMLElement {
 
         try {
             await database.open(DATABASE_SCHEMA);
-
-            const hasVisited = localStorage.getItem('hasVisited');
-
-            if (!hasVisited) {
-                await this.#loadInitialData();
-                localStorage.setItem('hasVisited', 'true');
-            }
-
             this.#render();
+            await loadDefaultData();
         }
         catch (error) {
             console.error("Application could not start because an error occured when opening IndexedDB", error);
@@ -42,29 +38,6 @@ class App extends HTMLElement {
             <marker-panel></marker-panel>
             <toaster-x></toaster-x>
         `;
-    }
-
-    async #loadInitialData() {
-        try {
-            const linesResponse = await fetch('./data/lines_v2.geojson');
-            const linesData = await linesResponse.json();
-
-            const pointsResponse = await fetch('./data/points_v3.geojson');
-            const pointsData = await pointsResponse.json();
-
-            await database.put(OBJECT_STORES.SPATIAL_LAYERS, {
-                fileName: 'lines_v2.geojson',
-                data: linesData
-            });
-
-            await database.put(OBJECT_STORES.SPATIAL_LAYERS, {
-                fileName: 'points_v3.geojson',
-                data: pointsData
-            });
-        } 
-        catch (error) {
-            console.error("Failed to load data:", error);
-        }
     }
 
     static {
